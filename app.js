@@ -32,6 +32,8 @@
     flushSave,
   };
   window.App = App;
+  // The shapes the writer picked for chords, used by every diagram and tab.
+  if (window.Shapes) window.Shapes.setPreferred(App.prefs.shapes);
 
   // ── Autosave ─────────────────────────────────────────────────────────────
   let saveTimer = null;

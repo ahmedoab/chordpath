@@ -22,7 +22,7 @@ function section(name) { console.log('\n== ' + name + ' =='); }
 [
   'theory/scales.js', 'theory/chords.js', 'theory/voicings.js', 'theory/progressions.js', 'theory/analysis.js',
   'theory/genres.js', 'theory/arrangements.js', 'theory/emotions.js', 'theory/descriptions.js', 'theory/songs.js',
-  'theory/melody.js', 'theory/meters.js', 'theory/song.js', 'theory/feelings.js', 'theory/tabs.js',
+  'theory/melody.js', 'theory/meters.js', 'theory/song.js', 'theory/feelings.js', 'theory/shapes.js', 'theory/tabs.js',
   'theory/instruments.js', 'theory/midi.js', 'theory/parts.js',
 ].forEach(f => require(path.join(ROOT, f)));
 

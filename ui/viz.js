@@ -127,12 +127,22 @@
   }
 
   // ── Chord-shape diagram ──────────────────────────────────────────────────
+  // The shape to hold: which finger on each string (1 index to 4 little), a
+  // barre drawn as one bar, x for a string not played, o for an open one.
+  // Arrows step through the other ways to play it; the one chosen is kept
+  // (Shapes.choose) and opts.onChoose is told, so the tab can follow.
+  const EASE_WORD = { easy: 'Easy', medium: 'Takes some practice', hard: 'Hard' };
+
   function renderChordShape(chord, opts) {
     opts = opts || {};
     const svg = $('chordShape');
     const nameEl = $('chordShapeName');
     const infoEl = $('chordShapeInfo');
+    const navEl = $('shapeNav');
+    const hintEl = $('shapeHint');
     if (!svg || !nameEl) return;
+    if (navEl) navEl.innerHTML = '';
+    if (hintEl) { hintEl.innerHTML = ''; hintEl.classList.add('hidden'); }
 
     if (!chord) {
       nameEl.textContent = '—';
@@ -143,56 +153,79 @@
 
     nameEl.textContent = (opts.preview ? 'Preview: ' : '') + chord.shortName +
       (chord.fullName && chord.fullName !== chord.shortName ? ' - ' + chord.fullName : '');
-    const shape = global.Tabs.findChordShape(chord.rootPc, chord.intervals);
+    const Sh = global.Shapes;
+    const list = Sh ? Sh.all(chord.rootPc, chord.intervals) : [];
+    const shape = Sh ? Sh.best(chord.rootPc, chord.intervals) : null;
     if (!shape) {
-      svg.innerHTML = '<text x="100" y="68" class="empty-note">no comfortable shape in the low frets</text>';
-      if (infoEl) infoEl.textContent = 'No easy low-fret shape found. Try a simpler chord color or a higher voicing.';
+      svg.innerHTML = '<text x="100" y="68" class="empty-note">no shape one hand can hold</text>';
+      if (infoEl) infoEl.textContent = 'No shape fits under one hand. Try a simpler chord colour, or play it as single notes.';
       return;
     }
+    const idx = Math.max(0, list.indexOf(shape));
+    svg.innerHTML = shapeSvg(shape, chord);
+    svg.setAttribute('aria-label', `${chord.shortName}: frets ${shape.frets.map(f => (f < 0 ? 'x' : f)).join(' ')}`);
 
-    const stringX = [25, 55, 85, 115, 145, 175];
-    const fretY = [22, 46, 70, 94, 118];
-    const stringNames = ['E', 'A', 'D', 'G', 'B', 'E'];
-    const parts = [];
+    if (navEl && list.length > 1) {
+      navEl.innerHTML = `<button type="button" class="ghost tiny" data-step="-1" title="Another way to play it" aria-label="Previous shape">‹</button>` +
+        `<span class="meta">${idx + 1} of ${list.length}</span>` +
+        `<button type="button" class="ghost tiny" data-step="1" title="Another way to play it" aria-label="Next shape">›</button>`;
+      navEl.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => {
+        const next = list[(idx + parseInt(b.dataset.step, 10) + list.length) % list.length];
+        Sh.choose(chord.rootPc, chord.intervals, next === list[0] ? null : next.key);
+        if (opts.onChoose) opts.onChoose();
+        renderChordShape(chord, opts);
+      }));
+    }
 
-    const topClass = shape.base === 0 ? 'nut' : 'grid-line';
-    parts.push(`<line class="${topClass}" x1="${stringX[0]}" y1="${fretY[0]}" x2="${stringX[5]}" y2="${fretY[0]}"/>`);
-    for (let i = 1; i < fretY.length; i++) {
-      parts.push(`<line class="grid-line" x1="${stringX[0]}" y1="${fretY[i]}" x2="${stringX[5]}" y2="${fretY[i]}"/>`);
-    }
-    for (let s = 0; s < 6; s++) {
-      parts.push(`<line class="grid-line" x1="${stringX[s]}" y1="${fretY[0]}" x2="${stringX[s]}" y2="${fretY[fretY.length - 1]}"/>`);
-    }
-    if (shape.base > 0) {
-      parts.push(`<text class="fret-num" x="${stringX[5] + 6}" y="${fretY[0] + 12}">${shape.base}fr</text>`);
-    }
-    for (let s = 0; s < 6; s++) {
-      const pick = shape.shape[s];
-      if (!pick) {
-        parts.push(`<text class="muted-x" x="${stringX[s]}" y="14">×</text>`);
-      } else if (pick.fret === 0) {
-        parts.push(`<circle data-pc="${pick.pc}" cx="${stringX[s]}" cy="11" r="5" fill="none" stroke="currentColor" stroke-width="1.4" class="finger${pick.pc === chord.rootPc ? ' root' : ''}" fill-opacity="0"/>`);
-      }
-    }
-    for (let s = 0; s < 6; s++) {
-      const pick = shape.shape[s];
-      if (!pick || pick.fret === 0) continue;
-      const cellIdx = shape.base === 0 ? pick.fret : pick.fret - shape.base + 1;
-      if (cellIdx < 1 || cellIdx >= fretY.length) continue;
-      const y = (fretY[cellIdx - 1] + fretY[cellIdx]) / 2;
-      const isRoot = pick.pc === chord.rootPc;
-      parts.push(`<circle data-pc="${pick.pc}" class="finger${isRoot ? ' root' : ''}" cx="${stringX[s]}" cy="${y}" r="7"/>`);
-      parts.push(`<text data-pc="${pick.pc}" class="finger-label" x="${stringX[s]}" y="${y}">${pick.fret}</text>`);
-    }
-    for (let s = 0; s < 6; s++) {
-      parts.push(`<text class="string-label" x="${stringX[s]}" y="${fretY[fretY.length - 1] + 10}">${stringNames[s]}</text>`);
-    }
-    svg.innerHTML = parts.join('');
     if (infoEl) {
-      const frets = shape.shape.map(p => !p ? 'x' : String(p.fret)).join(' ');
-      const pos = shape.base > 0 ? `Start around fret ${shape.base}. ` : 'Open-position shape. ';
-      infoEl.textContent = `${pos}Frets low E to high E: ${frets}. Orange dots are the root note.`;
+      const frets = shape.frets.map(f => (f < 0 ? 'x' : String(f))).join(' ');
+      const left = shape.missing.length
+        ? ` It leaves out ${shape.missing.map(pc => S.noteName(pc, chord.preferFlats)).join(' and ')}, which the chord can do without.` : '';
+      infoEl.textContent = `${EASE_WORD[Sh.ease(shape)]}: ${Sh.describe(shape)}. Frets, low E to high e: ${frets}.${left}`;
     }
+    if (hintEl && opts.hint) {
+      hintEl.innerHTML = opts.hint;
+      hintEl.classList.remove('hidden');
+      if (opts.onHint) opts.onHint(hintEl);
+    }
+  }
+
+  function shapeSvg(shape, chord) {
+    const stringX = [25, 55, 85, 115, 145, 175];
+    const top = 22, bottom = 118;
+    const base = shape.maxFret <= 4 ? 0 : shape.minFret;
+    const cells = Math.min(5, Math.max(4, base === 0 ? shape.maxFret : shape.maxFret - base + 1));
+    const step = (bottom - top) / cells;
+    const lineY = i => top + i * step;
+    const cellOf = fret => (base === 0 ? fret : fret - base + 1);
+    const midY = fret => (lineY(cellOf(fret) - 1) + lineY(cellOf(fret))) / 2;
+    const stringNames = ['E', 'A', 'D', 'G', 'B', 'e'];
+    const parts = [];
+    parts.push(`<line class="${base === 0 ? 'nut' : 'grid-line'}" x1="${stringX[0]}" y1="${top}" x2="${stringX[5]}" y2="${top}"/>`);
+    for (let i = 1; i <= cells; i++) parts.push(`<line class="grid-line" x1="${stringX[0]}" y1="${lineY(i)}" x2="${stringX[5]}" y2="${lineY(i)}"/>`);
+    for (let s = 0; s < 6; s++) parts.push(`<line class="grid-line" x1="${stringX[s]}" y1="${top}" x2="${stringX[s]}" y2="${bottom}"/>`);
+    if (base > 0) parts.push(`<text class="fret-num" x="2" y="${top + step / 2 + 3}">${base}fr</text>`);
+    const pcAt = s => (global.Shapes.TUNING[s] + shape.frets[s]) % 12;
+    for (let s = 0; s < 6; s++) {
+      const f = shape.frets[s];
+      if (f < 0) parts.push(`<text class="muted-x" x="${stringX[s]}" y="14">×</text>`);
+      else if (f === 0) parts.push(`<circle data-pc="${pcAt(s)}" cx="${stringX[s]}" cy="11" r="5" class="open-dot${pcAt(s) === chord.rootPc ? ' root' : ''}"/>`);
+    }
+    if (shape.barre) {
+      const y = midY(shape.barre.fret);
+      parts.push(`<rect class="barre" x="${stringX[shape.barre.from] - 8}" y="${y - 8}" width="${stringX[shape.barre.to] - stringX[shape.barre.from] + 16}" height="16" rx="8"/>`);
+    }
+    for (let s = 0; s < 6; s++) {
+      const f = shape.frets[s];
+      if (f <= 0) continue;
+      const y = midY(f);
+      const pc = pcAt(s);
+      const underBarre = shape.barre && f === shape.barre.fret && s >= shape.barre.from && s <= shape.barre.to;
+      parts.push(`<circle data-pc="${pc}" class="finger${pc === chord.rootPc ? ' root' : ''}${underBarre ? ' on-barre' : ''}" cx="${stringX[s]}" cy="${y}" r="8"/>`);
+      parts.push(`<text data-pc="${pc}" class="finger-label" x="${stringX[s]}" y="${y}">${shape.finger[s] || ''}</text>`);
+    }
+    for (let s = 0; s < 6; s++) parts.push(`<text class="string-label" x="${stringX[s]}" y="${bottom + 10}">${stringNames[s]}</text>`);
+    return parts.join('');
   }
 
   // ── Tension chart ────────────────────────────────────────────────────────

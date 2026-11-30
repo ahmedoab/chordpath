@@ -126,6 +126,7 @@
   function buildStatic() {
     if (built) return;
     built = true;
+    if (global.Shapes) global.Shapes.setPreferred(prefs().shapes);
     buildKeyGrid();
     Viz().buildPiano(name => Au().previewNote(name).catch(() => {}));
     Viz().buildFretboard();
@@ -368,6 +369,39 @@
     });
   }
 
+  // When the shape is hard: a simpler chord that does the same job (with a
+  // button to swap it in, when the chord is in this section), and a capo
+  // that makes the section's chords easier together.
+  function shapeHint(ch) {
+    const Sh = global.Shapes;
+    if (!Sh || !ch) return '';
+    const ui = UI();
+    const out = [];
+    const easier = Sh.simpler(ch);
+    const spec = `${ch.root}:${ch.quality}`;
+    if (easier) {
+      const inSection = section() && section().progSpecs.includes(spec);
+      out.push(`<p>Easier: <strong>${ui.esc(easier.chord.shortName)}</strong> does the same job without ${ui.esc(easier.loses)}.` +
+        (inSection ? `<button type="button" class="ghost small" data-swap="${ui.esc(spec)}" data-to="${ui.esc(easier.chord.root + ':' + easier.chord.quality)}">Use ${ui.esc(easier.chord.shortName)} instead</button>` : '') + '</p>');
+    }
+    const capo = Sh.capo(chords());
+    if (capo && chords().some(c => c.rootPc === ch.rootPc && c.quality === ch.quality)) {
+      out.push(`<p>With a capo on fret ${capo.capo}, this section's chords become easier shapes: ` +
+        `${capo.chords.map((name, i) => `${ui.esc(name)} → ${ui.esc(capo.shapes[i])}`).join(', ')}.</p>`);
+    }
+    return out.join('');
+  }
+
+  function wireShapeHint(host) {
+    host.querySelectorAll('[data-swap]').forEach(b => b.addEventListener('click', () => {
+      const from = b.dataset.swap, to = b.dataset.to;
+      editChords(sec => { sec.progSpecs = sec.progSpecs.map(x => (x === from ? to : x)); });
+      shapePreviewChord = null;
+      renderAll();
+      UI().toast('Swapped in the simpler chord. Undo puts it back.');
+    }));
+  }
+
   function previewShapeChord(ch) {
     shapePreviewChord = ch || null;
     renderShapeAndViz();
@@ -377,7 +411,19 @@
     renderShapeAndViz();
   }
   function renderShapeAndViz() {
-    Viz().renderChordShape(displayChord(), { preview: !!shapePreviewChord });
+    const ch = displayChord();
+    Viz().renderChordShape(ch, {
+      preview: !!shapePreviewChord,
+      hint: shapeHint(ch),
+      onHint: wireShapeHint,
+      // A shape picked with the arrows is kept for that chord, everywhere,
+      // and the tab follows it.
+      onChoose: () => {
+        prefs().shapes = global.Shapes.getPreferred();
+        App().savePrefs();
+        renderTabPane();
+      },
+    });
     if (prefs().viz === 'piano') Viz().renderPiano(displayChord());
     else Viz().renderFretboard(displayChord());
   }

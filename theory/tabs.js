@@ -23,8 +23,15 @@
     full: [0, 1, 2, 3, 4, 5],
   };
 
-  // ── Chord-shape solver (verbatim behaviour from the old app.js) ──────────
+  // ── Chord shapes ─────────────────────────────────────────────────────────
+  // theory/shapes.js finds shapes a hand can hold (book grips first, with
+  // fingering); the old window search below stands in only where it is not loaded.
   function findChordShape(rootPc, intervals) {
+    if (global.Shapes) return global.Shapes.legacy(global.Shapes.best(rootPc, intervals));
+    return oldChordShape(rootPc, intervals);
+  }
+
+  function oldChordShape(rootPc, intervals) {
     const chordPcs = new Set(intervals.map(iv => (rootPc + iv) % 12));
     let best = null;
     for (let base = 0; base <= 11; base++) {
@@ -470,7 +477,7 @@
       const shape = findChordShape(chord.rootPc, chord.intervals);
       if (!shape) {
         stringRows.forEach(r => writeAt(r.row, col, '?'));
-        captions.push(`${chord.shortName}: no easy low-fret shape — play it as an arpeggio instead`);
+        captions.push(`${chord.shortName}: no shape one hand can hold — play it as an arpeggio instead`);
         return;
       }
       for (let s = 0; s < 6; s++) {

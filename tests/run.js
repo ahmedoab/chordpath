@@ -25,7 +25,7 @@ function section(name) { console.log('\n== ' + name + ' =='); }
   'theory/progressions.js', 'theory/analysis.js', 'theory/genres.js',
   'theory/arrangements.js', 'theory/emotions.js', 'theory/descriptions.js',
   'theory/songs.js', 'theory/melody.js', 'theory/song.js', 'theory/feelings.js',
-  'theory/tabs.js', 'theory/instruments.js', 'theory/plugins.js',
+  'theory/shapes.js', 'theory/tabs.js', 'theory/instruments.js', 'theory/plugins.js',
   'theory/mixing.js', 'theory/recording.js',
 ].forEach(f => require(path.join(ROOT, f)));
 
@@ -518,6 +518,70 @@ section('Tabs');
     check(`${root}${qual} shape covers all ${pcs.size} chord tones`,
       [...pcs].every(pc => got.has(pc)));
   }
+}
+
+// ── Chord shapes a hand can hold ────────────────────────────────────────────
+section('Chord shapes');
+{
+  const { Shapes } = globalThis;
+  const shapeOf = (root, q) => { const ch = Chords.buildChord(root, q); return Shapes.all(ch.rootPc, ch.intervals); };
+  const first = (root, q) => (shapeOf(root, q)[0] || {}).key;
+  const offers = (root, q, key) => shapeOf(root, q).some(s => s.key === key);
+  // The open chords are the chord book's.
+  [['C', 'maj', 'x32010'], ['G', 'maj', '320003'], ['D', 'maj', 'xx0232'], ['A', 'maj', 'x02220'], ['E', 'maj', '022100'],
+   ['A', 'm', 'x02210'], ['E', 'm', '022000'], ['D', 'm', 'xx0231'], ['G', '7', '320001'], ['A', 'm7', 'x02010'],
+   ['C', 'maj7', 'x32000'], ['F', 'maj7', 'xx3210'], ['A', 'sus4', 'x02230'], ['D', 'sus2', 'xx0230'], ['C', 'add9', 'x32030']]
+    .forEach(([r, q, key]) => check(`${r}${q === 'maj' ? '' : q} is played ${key} (got ${first(r, q)})`, first(r, q) === key));
+  // Hard chords start with the easy grip and still offer the full barre.
+  check(`F starts with the small F, xx3211, and offers the barre 133211 (${first('F', 'maj')})`,
+    first('F', 'maj') === 'xx3211' && offers('F', 'maj', '133211'));
+  check(`B minor starts without a barre, xx4432, and offers x24432 (${first('B', 'm')})`,
+    first('B', 'm') === 'xx4432' && offers('B', 'm', 'x24432'));
+  check(`B major offers the easy xx4442 and the barre x24442`, offers('B', 'maj', 'xx4442') && offers('B', 'maj', 'x24442'));
+  check(`B flat offers xx3331 and x13331`, offers('Bb', 'maj', 'xx3331') && offers('Bb', 'maj', 'x13331'));
+  // Every shape offered, for every common chord on every root, is one hand can hold.
+  const quals = ['maj', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'add9', '6', 'm6', 'dim7', 'm7b5', '9', 'pow', 'aug'];
+  let shapes = 0, wrong = [], hardCount = 0, none = [];
+  quals.forEach(q => { for (let pc = 0; pc < 12; pc++) {
+    const ch = Chords.buildChord(Scales.noteName(pc, false), q);
+    const list = Shapes.all(ch.rootPc, ch.intervals);
+    if (!list.length) { none.push(ch.shortName); continue; }
+    if (Shapes.ease(list[0]) === 'hard') hardCount++;
+    const pcs = new Set(ch.intervals.map(iv => (ch.rootPc + iv) % 12));
+    list.forEach(sh => {
+      shapes++;
+      const sounding = sh.frets.map((f, s) => (f < 0 ? null : (Shapes.TUNING[s] + f) % 12)).filter(pc => pc != null);
+      const fretted = sh.frets.filter(f => f > 0);
+      const fingersUsed = new Set(sh.finger.filter(Boolean)).size;
+      const ok = sounding.every(pc => pcs.has(pc)) && fingersUsed <= 4 && fingersUsed === sh.fingers &&
+        (!fretted.length || Math.max(...fretted) - Math.min(...fretted) <= (Math.min(...fretted) >= 7 ? 4 : 3)) &&
+        sh.frets.every((f, s) => f <= 0 || sh.finger[s] >= 1);
+      if (!ok) wrong.push(ch.shortName + ' ' + sh.key);
+    });
+  } });
+  check(`every common chord on every root has a shape (${none.join(', ') || 'all do'})`, none.length === 0);
+  check(`all ${shapes} shapes offered sound only chord notes, need four fingers at most and reach four frets at most (${wrong.slice(0, 5).join(', ')})`, wrong.length === 0);
+  check(`few chords are hard at their easiest (${hardCount} of ${quals.length * 12})`, hardCount <= 12);
+  // The colour of a big chord is let go only when nothing holds it all, and the shape says so.
+  const alt = shapeOf('E', '7alt')[0];
+  check('a chord no hand can hold whole still gets a shape that names what it leaves out', !!alt && Array.isArray(alt.missing));
+  // A chosen shape is kept for that chord.
+  const bm = Chords.buildChord('B', 'm');
+  Shapes.choose(bm.rootPc, bm.intervals, 'x24432');
+  check('a shape the writer picks is the one shown from then on', Shapes.best(bm.rootPc, bm.intervals).key === 'x24432' &&
+    Tabs.findChordShape(bm.rootPc, bm.intervals).key === 'x24432');
+  Shapes.choose(bm.rootPc, bm.intervals, null);
+  check('and choosing nothing goes back to the easiest', Shapes.best(bm.rootPc, bm.intervals).key === 'xx4432');
+  // Easier ways round.
+  const easier = Shapes.simpler(Chords.buildChord('Bb', 'maj7'));
+  check(`a hard B♭maj7 suggests a simpler chord that does the same job (${easier && easier.chord.shortName})`,
+    !!easier && /^Bb/.test(easier.chord.shortName) && !!easier.loses);
+  check('an easy chord needs no simpler one', Shapes.simpler(Chords.buildChord('C', 'maj')) === null);
+  const ebSong = ['Eb:maj', 'Ab:maj', 'Bb:maj', 'C:m'].map(sp => Chords.chordFromSpec(sp, true));
+  const capo = Shapes.capo(ebSong);
+  check(`chords in E♭ suggest a capo that turns them into easier shapes (capo ${capo && capo.capo}: ${capo && capo.shapes.join(' ')})`,
+    !!capo && capo.capo >= 1 && capo.shapes.length === 4);
+  check('chords already easy need no capo', Shapes.capo(['C:maj', 'G:maj', 'A:m', 'F:maj'].map(sp => Chords.chordFromSpec(sp))) === null);
 }
 
 // ── Storage (with a localStorage stub) ─────────────────────────────────────
