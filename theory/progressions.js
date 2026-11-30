@@ -216,10 +216,12 @@
     const rootIdx = S.noteIndex(key);
     const list = [];
 
+    // The flat-side ones are spelt with flats (B♭ in C, not A♯).
     function add(semi, qual, srcMode, note) {
-      const rootName = S.noteName(rootIdx + semi, preferFlats);
+      const flat = preferFlats || [1, 3, 8, 10].includes(semi);
+      const rootName = S.noteName(rootIdx + semi, flat);
       const ch = C.buildChord(rootName, qual, {
-        preferFlats,
+        preferFlats: flat,
         category:'borrowed',
         categoryNote: `Borrowed from ${srcMode}${note ? ' — ' + note : ''}`,
       });
@@ -346,9 +348,9 @@
   function backdoor(key, sevenths) {
     const rootIdx = S.noteIndex(key);
     const preferFlats = S.FLAT_KEYS.has(key) || key.includes('b');
-    const rootName = S.noteName(rootIdx + 10, preferFlats);
+    const rootName = S.noteName(rootIdx + 10, true);
     return C.buildChord(rootName, '7', {
-      preferFlats,
+      preferFlats: true,
       category:'borrowed',
       categoryNote: '♭VII7 — backdoor dominant, resolves to I',
     });
