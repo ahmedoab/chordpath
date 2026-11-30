@@ -584,6 +584,80 @@ section('Chord shapes');
   check('chords already easy need no capo', Shapes.capo(['C:maj', 'G:maj', 'A:m', 'F:maj'].map(sp => Chords.chordFromSpec(sp))) === null);
 }
 
+// ── The chord advisor ───────────────────────────────────────────────────────
+section('Chord advisor');
+{
+  require(path.join(ROOT, 'theory/advisor.js'));
+  const { Advisor } = globalThis;
+  const filters = { diatonic: true, borrowed: true, secondary: true, ttSub: false, dimPassing: false, neapolitan: true, chromatic: false, aug6: false };
+  const ask = (song, sec, extra) => Advisor.suggest(Object.assign({ song, section: sec, sevenths: false, filters }, extra || {}));
+  // Fill a section by always taking the advisor's first choice.
+  const fill = (song, sec, n) => {
+    for (let i = 0; i < n; i++) {
+      const best = ask(song, sec).items[0].chord;
+      sec.progSpecs.push(best.root + ':' + best.quality);
+    }
+    return sec.progSpecs.slice();
+  };
+  const make = (opts, roles, feelings) => {
+    const song = Song.createSong(Object.assign({ key: 'C', scale: 'major', tempo: 100 }, opts));
+    roles.forEach(role => song.sections.push(Song.createSection({ role, feelingId: (feelings || {})[role] || null })));
+    Song.autoNameSections(song);
+    song.sections.forEach(sec => fill(song, sec, 8));
+    return song;
+  };
+  const songs = [
+    make({}, ['verse', 'chorus', 'verse', 'chorus', 'bridge']),
+    make({}, ['verse', 'prechorus', 'chorus'], { verse: 'yearning', chorus: 'nostalgic', prechorus: 'hopeful' }),
+    make({ key: 'A', scale: 'natural_minor', feelingId: 'melancholic' }, ['verse', 'chorus', 'bridge']),
+    make({ key: 'G', feelingId: 'triumphant' }, ['verse', 'prechorus', 'chorus']),
+    make({ key: 'E', scale: 'natural_minor', feelingId: 'grieving' }, ['verse', 'chorus']),
+    make({ key: 'D', scale: 'dorian', feelingId: 'restless' }, ['verse', 'chorus']),
+  ];
+  const rocking = [], narrow = [];
+  songs.forEach(song => song.sections.forEach(sec => {
+    const p = sec.progSpecs;
+    for (let i = 3; i < p.length; i++) if (p[i] === p[i - 2] && p[i - 1] === p[i - 3]) rocking.push(`${song.key} ${sec.name}: ${p.join(' ')}`);
+    if (new Set(p).size < 3) narrow.push(`${song.key} ${sec.name}: ${p.join(' ')}`);
+  }));
+  check(`taking the first suggestion every time never rocks between two chords (${rocking.join('; ') || 'none'})`, rocking.length === 0);
+  check(`and every section it fills uses at least three chords (${narrow.join('; ') || 'all do'})`, narrow.length === 0);
+  const [plain, felt] = songs;
+  check(`a second verse follows the first (${plain.sections[2].progSpecs.join(' ')})`, plain.sections[2].progSpecs.join(' ') === plain.sections[0].progSpecs.join(' '));
+  const home = (song, spec) => Scales.noteIndex(spec.split(':')[0]) === Scales.noteIndex(song.key);
+  check(`a verse's first phrase ends open, not at home (${plain.sections[0].progSpecs[3]})`, !home(plain, plain.sections[0].progSpecs[3]));
+  check(`a chorus ends at home (${plain.sections[1].progSpecs[7]}, ${felt.sections[2].progSpecs[7]})`, home(plain, plain.sections[1].progSpecs[7]) && home(felt, felt.sections[2].progSpecs[7]));
+  check(`a pre-chorus does not end at home (${felt.sections[1].progSpecs[7]})`, !home(felt, felt.sections[1].progSpecs[7]));
+  check(`a chorus after a verse that starts at home starts somewhere new (${plain.sections[1].progSpecs[0]})`, !home(plain, plain.sections[1].progSpecs[0]));
+
+  // Every suggestion explains itself, and knows where it is.
+  const s1 = Song.createSong({ key: 'C' });
+  const v = Song.createSection({ role: 'verse', progSpecs: ['C:maj', 'A:m', 'F:maj'] });
+  s1.sections.push(v, Song.createSection({ role: 'chorus', progSpecs: ['F:maj', 'G:maj', 'C:maj', 'A:m'] }));
+  Song.autoNameSections(s1);
+  const r = ask(s1, v);
+  check(`it knows the fourth chord ends the first phrase (${Advisor.whereWords(r.plan, v, r.ctx)})`, r.plan.isPhraseEnd && /first phrase/.test(Advisor.whereWords(r.plan, v, r.ctx)));
+  check('its first suggestion says why, in words', r.items[0].reasons.length > 0 && typeof r.items[0].reasons[0].text === 'string');
+  check('every suggestion carries what it does to the feeling', r.items.every(it => typeof it.effect.tension === 'number' && it.effect.tensionChange != null));
+  const twice = Song.createSection({ role: 'verse', progSpecs: ['C:maj', 'G:maj', 'C:maj'] });
+  s1.sections.push(twice);
+  const back = ask(s1, twice).items.find(it => it.chord.root === 'G' && it.chord.quality === 'maj');
+  check('going back to G after C–G–C is marked as rocking between two chords', !!back && back.warnings.some(w => /same two chords/.test(w.text)));
+
+  // Changing a chord in the middle: the suggestions are for that place.
+  const mid = ask(s1, v, { slot: 1, mode: 'replace' });
+  check('changing a chord leaves that chord out of the suggestions', mid.items.every(it => !(it.chord.root === 'A' && it.chord.quality === 'm')));
+  check(`and weighs what comes after it (${mid.plan.slot})`, mid.plan.slot === 1 && mid.items.length > 0);
+
+  // What listeners expect, from the rock corpus.
+  check('IV after I is far more expected than VII after I', Advisor.expectProb(0, 5, false) > Advisor.expectProb(0, 11, false) * 10);
+  check('and IV leads home more often than VI does', Advisor.expectProb(5, 0, false) > Advisor.expectProb(9, 0, false));
+  // Tension: home is lowest; a dominant seventh pulls more than the plain triad.
+  const tOf = sp => Advisor.tensionOf(Chords.chordFromSpec(sp), s1, v);
+  check(`home has the least tension, V7 more than V (${tOf('C:maj').toFixed(1)}, ${tOf('G:maj').toFixed(1)}, ${tOf('G:7').toFixed(1)})`,
+    tOf('C:maj') < tOf('G:maj') && tOf('G:maj') < tOf('G:7'));
+}
+
 // ── Storage (with a localStorage stub) ─────────────────────────────────────
 section('Storage');
 (function () {

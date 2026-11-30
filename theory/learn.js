@@ -31,7 +31,7 @@
   const HOW_IT_WORKS = [
     { where:'Songs', what:'Every song you have started. New song asks for the key first, then the time and tempo, and opens the song in Write. Nothing is written for you.' },
     { where:'Overview', what:'The whole song: its sections in order (add, duplicate, move and delete them), the key, time and tempo, playing the song from the top, and snapshots to keep a version safe.' },
-    { where:'Write', what:'One section at a time. Next chord suggests what could follow, best fit first. Ideas offers progressions, rhythms, drum grooves, other times and melody shapes, each to hear before you use it. Parts sets what each instrument plays. The tab is on the right, and Play at the bottom plays the chords, the band or everything.' },
+    { where:'Write', what:'One section at a time. Next chord suggests what could follow, best fit first, weighing the whole song: where the chord falls in its phrase and section, what it does to the feeling, and what the other sections do; each says why, ▶ plays it with the chords around it, and ⇄ on a chord finds others for its place. Ideas offers progressions, rhythms, drum grooves, other times and melody shapes, each to hear before you use it. Parts sets what each instrument plays. The tab is on the right, and Play at the bottom plays the chords, the band or everything.' },
     { where:'Studio guide', what:'Which instruments to use in each section, with free plugin picks and how to record and mix each one.' },
     { where:'DAW', what:'Record, arrange and mix the song: tracks, takes to choose the best of, a note editor, tab, a mixer with automation, and your own sound card and plugins.' },
     { where:'Song sheet', what:'Every tab and note for the song on one page, to print or save as a PDF.' },

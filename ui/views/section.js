@@ -326,8 +326,10 @@
         <div class="name">${UI().esc(ch.shortName)}</div>
         <div class="roman">${UI().esc(ch.roman || '')}</div>
         <div class="func">${UI().esc(fn[0])}</div>
+        <button class="swap" type="button" title="Try other chords in its place" aria-label="Try other chords in its place">⇄</button>
         <button class="del" type="button" title="Take this chord out" aria-label="Take this chord out">×</button>
       `;
+      if (changingSlot() === i) card.classList.add('changing');
       card.addEventListener('dragstart', (e) => {
         card.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'move';
@@ -356,8 +358,12 @@
       card.addEventListener('click', (e) => {
         if (e.target.classList.contains('del')) {
           e.stopPropagation();
+          changing = null;
           editChords(sec => sec.progSpecs.splice(i, 1));
           renderAll();
+        } else if (e.target.classList.contains('swap')) {
+          e.stopPropagation();
+          if (changingSlot() === i) stopChanging(); else startChanging(i);
         } else {
           previewShapeChord(ch);
           applyBandToneSettings();
@@ -438,7 +444,7 @@
   }
 
   const PANE_HELP = {
-    next: 'Best fit first. Click one to add it, or press <span class="kbd">1</span>–<span class="kbd">9</span>.',
+    next: 'Best fit first. Click one to use it, or press <span class="kbd">1</span>–<span class="kbd">9</span>; ▶ hears it in place. ⇄ on a chord above finds others for its place.',
     ideas: 'Hear one first. It goes in only if you use it.',
     parts: '',
     about: '',
@@ -462,120 +468,192 @@
   }
 
   // ── Next-chord options ───────────────────────────────────────────────────
+  // theory/advisor.js weighs each chord against the whole song: where it
+  // falls in its phrase and section, how expected the move is, what it does
+  // to tension and colour against the section's feeling, the other sections,
+  // and where it can lead. The list is best fit first, each card saying in
+  // plain words what the chord would do here.
+  //
+  // The suggestions are for the end of the section, or, after the ⇄ on one
+  // of its chords, for that chord's place: picking one then changes it.
+  let changing = null;            // { sec: section id, slot } while changing a chord
+
+  function changingSlot() {
+    const sec = section();
+    if (changing && sec && changing.sec === sec.id && changing.slot < chords().length) return changing.slot;
+    changing = null;
+    return null;
+  }
+
+  function startChanging(i) {
+    changing = { sec: section().id, slot: i };
+    if (paneNow() !== 'next') showPane('next');
+    renderProgression();
+    renderOptions();
+    renderFeelingMeta();
+  }
+
+  function stopChanging() {
+    changing = null;
+    renderProgression();
+    renderOptions();
+    renderFeelingMeta();
+  }
+
+  function advice() {
+    const slot = changingSlot();
+    return global.Advisor.suggest({
+      song: song(), section: section(),
+      slot: slot == null ? chords().length : slot,
+      mode: slot == null ? 'add' : 'replace',
+      sevenths: prefs().sevenths, filters: prefs().filters,
+    });
+  }
+
+  // Small words for what a chord does next to the one before.
+  function effectChips(it) {
+    const e = it.effect;
+    const chips = [];
+    if (e.home) chips.push(['home', 'Home: the chord the key rests on']);
+    else if (e.tensionChange != null && e.tensionChange >= 0.8) chips.push(['tension ↑', 'More tension than the chord before']);
+    else if (e.tensionChange != null && e.tensionChange <= -0.8) chips.push(['tension ↓', 'Less tension than the chord before']);
+    if (e.brightnessChange != null && e.brightnessChange >= 0.7) chips.push(['lighter', 'Lighter in colour than the chord before']);
+    else if (e.brightnessChange != null && e.brightnessChange <= -0.7) chips.push(['darker', 'Darker in colour than the chord before']);
+    if (e.surprise != null && e.surprise >= 4.5) chips.push(['surprise', 'A move pop and rock songs rarely make']);
+    else if (e.surprise != null && e.surprise <= 2.2) chips.push(['familiar', 'A move pop and rock songs make all the time']);
+    it.tags.forEach(t => chips.push([t, t === 'new to the song' ? 'No other section of the song uses this chord yet' : 'The other ' + t.replace(/^like /, '') + ' has this chord here']));
+    return chips;
+  }
+
   function renderOptions() {
     const host = $('options');
     if (host.classList.contains('hidden')) return;
-    const s = song();
+    const ui = UI();
     host.innerHTML = '';
-    const opts = P().getNextChordOptions({
-      key: key(), scale: s.scale,
-      progression: chords(),
-      sevenths: prefs().sevenths,
-      filters: prefs().filters,
-    });
+    const slot = changingSlot();
+    const list = chords();
+    const res = advice();
 
-    if (opts.length === 0) {
-      host.innerHTML = '<p class="meta">No chords to suggest with these kinds switched off. Open “Kinds of chord to suggest” above and tick more.</p>';
+    const head = doc.createElement('div');
+    head.className = 'advice-head';
+    let changingWords = '';
+    if (slot != null) {
+      const before = list[slot - 1], after = list[slot + 1];
+      const around = before && after ? `, between ${ui.esc(before.shortName)} and ${ui.esc(after.shortName)}`
+        : before ? `, after ${ui.esc(before.shortName)}` : after ? `, before ${ui.esc(after.shortName)}` : '';
+      changingWords = `<p class="advice-changing">Changing <strong>${ui.esc(list[slot].shortName)}</strong>${around}. ` +
+        `Pick one to put in its place. <button type="button" class="ghost small" data-act="stop-changing">Back to adding at the end</button></p>`;
+    }
+    head.innerHTML = changingWords + `<p class="meta">${ui.esc(global.Advisor.whereWords(res.plan, section(), res.ctx))}</p>`;
+    host.appendChild(head);
+    const stopBtn = head.querySelector('[data-act="stop-changing"]');
+    if (stopBtn) stopBtn.addEventListener('click', stopChanging);
+
+    if (!res.items.length) {
+      host.insertAdjacentHTML('beforeend', '<p class="meta">No chords to suggest with these kinds switched off. Open “Kinds of chord to suggest” above and tick more.</p>');
       return;
     }
 
-    const scaleMeta = S().getScaleMeta(s.scale);
+    const scaleMeta = S().getScaleMeta(song().scale);
     const characteristicDegrees = (scaleMeta && scaleMeta.characteristicDegrees) || [];
     const feeling = F().getFeeling(sectionFeelingId());
-    const emotionTop = feeling
-      ? E().bestForEmotion(opts, feeling.emotionId, { progression: chords() })
-      : [];
 
-    opts.forEach((ch, idx) => {
-      const t = A().tensionScore(ch, key());
+    res.items.forEach((it, idx) => {
+      const ch = it.chord;
       const card = doc.createElement('div');
-      card.className = 'opt ' + ch.category;
+      card.className = 'opt ' + ch.category + (idx === 0 ? ' best' : '');
       card.tabIndex = 0;
 
-      const isDefining = typeof ch.scaleDegree === 'number' && characteristicDegrees.includes(ch.scaleDegree - 1);
-      const isEmotionTop = emotionTop.includes(ch);
-
-      const trial = chords().slice();
-      const probe = { ...ch, roman: C().romanNumeral(ch, key(), s.scale) };
-      trial.push(probe);
+      const trial = slot == null ? list.slice() : list.slice(0, slot);
+      trial.push({ ...ch, roman: C().romanNumeral(ch, key(), song().scale) });
       const songHit = Sg().matchSongs(trial, { max: 1 })[0] || null;
-
       const badges = [];
-      if (isDefining) badges.push('<span class="badge best">Defining sound</span>');
-      if (isEmotionTop && feeling) badges.push(`<span class="badge feel">${UI().esc(feeling.name)}</span>`);
-      if (songHit && songHit.windowLen >= 3) badges.push(`<span class="badge song">Sounds like: ${UI().esc(songHit.title)}</span>`);
+      if (typeof ch.scaleDegree === 'number' && characteristicDegrees.includes(ch.scaleDegree - 1)) badges.push('<span class="badge best">Defining sound</span>');
+      if (feeling && it.reasons.some(r => r.tag === 'feeling')) badges.push(`<span class="badge feel">${ui.esc(feeling.name)}</span>`);
+      if (songHit && songHit.windowLen >= 3) badges.push(`<span class="badge song">Sounds like: ${ui.esc(songHit.title)}</span>`);
 
-      const shortcut = idx < 9 ? `<span class="kbd" title="Press ${idx + 1} to add it">${idx + 1}</span>` : '';
+      const shortcut = idx < 9 ? `<span class="kbd" title="Press ${idx + 1} to ${slot == null ? 'add' : 'use'} it">${idx + 1}</span>` : '';
+      const why = it.reasons.slice(0, 2).map(r => r.text);
+      const warn = it.warnings[0] ? it.warnings[0].text : '';
+      const chips = effectChips(it);
+      const path = it.path.length ? `then ${it.path.map(c => c.shortName).join(' → ')}` : '';
 
-      // The theory note goes in the tooltip, so the card says what it does first.
-      card.title = `Add ${ch.fullName || ch.shortName}${ch.categoryNote ? '. ' + ch.categoryNote : ''}`;
+      card.title = `${slot == null ? 'Add' : 'Put in'} ${ch.fullName || ch.shortName}${ch.categoryNote ? '. ' + ch.categoryNote : ''}`;
       card.innerHTML = `
         <div class="opt-head">
-          <div class="opt-name">${UI().esc(ch.shortName)}</div>
-          <div class="opt-roman">${UI().esc(ch.roman || '')}</div>
+          <div class="opt-name">${ui.esc(ch.shortName)}</div>
+          <div class="opt-roman">${ui.esc(ch.roman || C().romanNumeral(ch, key(), song().scale))}</div>
+          <button type="button" class="ghost tiny opt-hear" data-act="hear" title="Hear it in place, with the chords around it" aria-label="Hear ${ui.esc(ch.shortName)} in place">▶</button>
         </div>
-        <div class="opt-cat"><span class="opt-dot"></span>${UI().theoryTerm(UI().prettyCat(ch.category), UI().THEORY_TERMS[ch.category])} ${shortcut}</div>
-        <div class="opt-note">${UI().esc(plainChordOutcome(ch, t))}</div>
+        <div class="opt-cat"><span class="opt-dot"></span>${ui.theoryTerm(ui.prettyCat(ch.category), ui.THEORY_TERMS[ch.category])} ${shortcut}</div>
+        <span class="fit-bar" title="How well it fits here, against the other suggestions"><span style="width:${Math.round(8 + it.fit * 92)}%"></span></span>
+        ${why.length ? `<div class="opt-note">${ui.esc(why[0])}${why[1] ? ` <span class="opt-more">${ui.esc(why[1])}</span>` : ''}</div>` : ''}
+        ${warn ? `<div class="opt-warn">${ui.esc(warn)}</div>` : ''}
+        ${chips.length ? `<div class="opt-chips">${chips.map(([t, tip]) => `<span class="chip-s" title="${ui.esc(tip)}">${ui.esc(t)}</span>`).join('')}</div>` : ''}
         ${badges.length ? `<div class="opt-badges">${badges.join('')}</div>` : ''}
         <div class="opt-meta">
-          <span class="fullname">${UI().esc(ch.fullName)}</span>
-          <span class="tension-num" title="How much it pulls forward: 1 is settled, 10 is very tense">Tension <strong>${t}</strong>/10</span>
+          <span class="fullname">${ui.esc(path || ch.fullName)}</span>
+          <span class="tension-num" title="How far from home it sits and how much it pulls: 0 is home, 10 very tense">Tension <strong>${Math.round(it.effect.tension)}</strong>/10</span>
         </div>
       `;
       card.addEventListener('mouseenter', () => previewShapeChord(ch));
       card.addEventListener('focus', () => previewShapeChord(ch));
       card.addEventListener('mouseleave', clearShapePreview);
       card.addEventListener('blur', clearShapePreview);
-      card.addEventListener('click', () => onAddChord(ch));
-      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAddChord(ch); } });
+      card.addEventListener('click', e => {
+        if (e.target.closest('[data-act="hear"]')) { e.stopPropagation(); hearInPlace(ch); return; }
+        useSuggestion(ch);
+      });
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); useSuggestion(ch); } });
       host.appendChild(card);
     });
   }
 
-  function plainChordOutcome(ch, tension) {
-    const s = song();
-    const fn = A().functionalLabel(ch, key(), s.scale);
-    const last = chords()[chords().length - 1] || null;
-    const phrase = [];
-    if (!last) {
-      if (fn === 'T') phrase.push('Good starting point: it feels like home.');
-      else if (fn === 'PD') phrase.push('Starts with motion, like the song is already walking.');
-      else if (fn === 'D') phrase.push('Starts tense, so the next chord will matter.');
-      else phrase.push('Starts with color instead of a plain home chord.');
-    } else {
-      const vl = A().voiceLeadingSummary(last, ch);
-      if (vl.common.length >= 2) phrase.push('Smooth change: several notes stay the same.');
-      else if (vl.distance <= 4) phrase.push('Clean change: voices move by small steps.');
-      else phrase.push('Noticeable jump: useful when you want a section to turn.');
-      if (tension <= 2) phrase.push('It releases pressure.');
-      else if (tension <= 5) phrase.push('It keeps the phrase moving.');
-      else phrase.push('It adds pressure before a payoff.');
-    }
-    if (ch.category === 'borrowed') phrase.push('Color twist from outside the plain key.');
-    if (ch.category === 'secondary') phrase.push('Points hard at another chord.');
-    if (ch.category === 'neapolitan') phrase.push('Dark half-step shock.');
-    if (ch.category === 'chromatic') phrase.push('Big sideways move.');
-    if (ch.category === 'dim-passing') phrase.push('Passing shadow chord.');
-    return phrase.join(' ');
+  // The suggestion with what comes before it (and after it, when changing a
+  // chord), at the section's own tempo and chord length: the change is
+  // judged by ear in its place, not on its own.
+  function hearInPlace(ch) {
+    const list = chords();
+    const slot = changingSlot();
+    const at = slot == null ? list.length : slot;
+    const from = Math.max(0, at - 2);
+    const run = list.slice(from, at).concat([ch]);
+    if (slot != null && list[slot + 1]) run.push(list[slot + 1]);
+    const candIdx = at - from;
+    startPlaying(() => Au().playProgression(run, playOptions({
+      style: prefs().style, beatsPerChord: chordBeats(), loop: false, metronome: false, countIn: false,
+      onChordStart: i => {
+        const cards = [...$('progression').querySelectorAll('.prog-chord')];
+        cards.forEach(c => c.classList.remove('playing'));
+        const real = from + i;
+        if (i !== candIdx && cards[real]) cards[real].classList.add('playing');
+      },
+    })));
   }
 
-  function onAddChord(ch) {
-    editChords(sec => sec.progSpecs.push(`${ch.root}:${ch.quality}`));
+  // Add the chord at the end, or put it in place of the one being changed.
+  function useSuggestion(ch) {
+    const spec = `${ch.root}:${ch.quality}`;
+    const slot = changingSlot();
+    if (slot == null) editChords(sec => sec.progSpecs.push(spec));
+    else {
+      editChords(sec => { sec.progSpecs[slot] = spec; });
+      changing = null;
+    }
     shapePreviewChord = null;
     renderAll();
   }
 
+  function onAddChord(ch) {
+    changing = null;
+    useSuggestion(ch);
+  }
+
+  // The advisor's first choice, for this place.
   function pickBestForFeeling() {
-    const feeling = F().getFeeling(sectionFeelingId());
-    if (!feeling) { UI().toast('Pick a feeling first'); return; }
-    const s = song();
-    const opts = P().getNextChordOptions({
-      key: key(), scale: s.scale, progression: chords(),
-      sevenths: prefs().sevenths, filters: prefs().filters,
-    });
-    const best = E().bestForEmotion(opts, feeling.emotionId, { progression: chords() });
-    if (best.length > 0) onAddChord(best[0]);
-    else UI().toast('No strong match — try more chord colors or fewer chords');
+    const res = advice();
+    if (res.items.length) useSuggestion(res.items[0].chord);
+    else UI().toast('No chords to suggest with these kinds switched off');
   }
 
   // ── Ideas ────────────────────────────────────────────────────────────────
@@ -815,7 +893,7 @@
       return;
     }
     const current = R().byId(R().SECTIONS, sec.role);
-    const arc = A().tensionArc(chords(), key());
+    const arc = global.Advisor.tensionArc(chords(), song(), section());
     const end = arc[arc.length - 1] || 0;
     const cadence = A().detectCadence(chords(), key(), s.scale);
     host.innerHTML = R().SECTIONS.filter(x => x.id !== sec.role).map(x => `
@@ -846,8 +924,10 @@
     $('emotionSelect').value = f ? f.id : '';
     $('feelingPick').title = f ? `${f.name}: ${f.vibe}` : 'What this section should make people feel. It only guides the suggestions; nothing you wrote changes.';
     const pick = $('btnPickEmotion');
-    pick.classList.toggle('hidden', !f);
-    if (f) pick.textContent = `Add the best fit for “${f.name}”`;
+    pick.classList.remove('hidden');
+    const here = changingSlot() != null;
+    pick.textContent = (here ? 'Use the best fit here' : 'Add the best fit') + (f ? ` for “${f.name}”` : '');
+    pick.title = 'Adds the suggestion that fits this place in the song best: its phrase, the section, the rest of the song' + (f ? ' and its feeling' : '') + ' (F)';
   }
 
   // ── Tabs pane ────────────────────────────────────────────────────────────
@@ -1210,7 +1290,7 @@
     renderArrangementInfo();
     renderSongs();
     renderCadence();
-    Viz().renderTensionChart(A().tensionArc(chords(), key()));
+    Viz().renderTensionChart(global.Advisor.tensionArc(chords(), song(), section()));
     renderModulation();
     renderFeelingMeta();
     renderShapeAndViz();

@@ -257,6 +257,17 @@ button.danger:hover { background: #f7e8e3; border-color: var(--tense); }
 }
 .prog-chord:hover .del { opacity: 1; }
 .prog-chord .del:hover { background: var(--tense); color: white; border-color: var(--tense); }
+.prog-chord .swap {
+  position: absolute; top: -6px; left: -6px;
+  width: 16px; height: 16px; padding: 0;
+  background: var(--surface); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 50%;
+  font-size: 0.62rem; line-height: 14px;
+  cursor: pointer; opacity: 0; transition: opacity 0.12s;
+}
+.prog-chord:hover .swap, .prog-chord:focus-within .swap, .prog-chord.changing .swap { opacity: 1; }
+.prog-chord .swap:hover { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.prog-chord.changing { border-color: var(--accent); border-style: dashed; box-shadow: 0 0 0 2px var(--accent-2); }
 .progression .arrow { color: var(--faint); font-size: 0.95rem; flex: 0 0 auto; }
 
 .cadence-banner {
@@ -344,6 +355,20 @@ button.danger:hover { background: #f7e8e3; border-color: var(--tense); }
 }
 .opt-meta .fullname { font-size: 0.72rem; }
 .opt-badges { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-top: 0.3rem; }
+/* The advisor's cards: how well each fits, why, and what it does */
+.advice-head { grid-column: 1 / -1; }
+.advice-head p { margin: 0 0 0.2rem; font-size: 0.76rem; }
+.advice-changing { color: var(--ink); }
+.advice-changing button { margin-left: 0.3rem; }
+.opt.best { border-color: var(--accent); }
+.opt-head .opt-roman { margin-right: auto; }
+.opt-hear { padding: 0 0.4rem; min-height: 1.3rem; font-size: 0.7rem; line-height: 1; }
+.fit-bar { display: block; height: 3px; margin-top: 0.35rem; background: var(--line); border-radius: 2px; overflow: hidden; }
+.fit-bar > span { display: block; height: 100%; background: var(--accent); }
+.opt-more { color: var(--muted); }
+.opt-warn { font-size: 0.72rem; color: var(--tense); margin-top: 0.2rem; line-height: 1.35; }
+.opt-chips { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.3rem; }
+.chip-s { font-size: 0.66rem; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-2); background: var(--surface); }
 .badge {
   padding: 1px 6px; border-radius: 3px;
   font-size: 0.68rem; font-weight: 500;
