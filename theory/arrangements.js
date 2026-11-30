@@ -425,11 +425,23 @@
       || STYLE_PROFILES[0];
   }
 
+  // What usually plays the chords in each genre, from the instruments the
+  // player has: guitar for the guitar genres, a keyboard where a keyboard
+  // carries the harmony (Rhodes in soul and lo-fi, organ in gospel and
+  // reggae's bubble, strings under a film score, a pad in synthwave).
+  const CHORD_INSTRUMENT = {
+    shoegaze: 'guitar', goth_postpunk: 'guitar', jangle_indie: 'guitar', dream_pop: 'guitar', slowcore: 'guitar', alt_folk: 'guitar',
+    pop: 'piano', indie: 'guitar', classic_rock: 'guitar', jazz: 'epiano', bossa: 'guitar', blues: 'guitar', funk: 'epiano',
+    soul: 'epiano', gospel: 'organ', folk: 'guitar', country: 'guitar', metal: 'guitar', flamenco: 'guitar', cinematic: 'strings',
+    lofi: 'epiano', house: 'piano', baroque: 'harp', impressionist: 'piano', reggae: 'organ', synthwave: 'pad', hardrock: 'guitar', celtic: 'guitar',
+  };
+
   function defaultsForStyle(styleId) {
     const style = byId(GENRE_PROFILES, styleId);
     if (!style) return {};
     return {
       focusStyle: style.id,
+      instrument: CHORD_INSTRUMENT[style.id] || null,
       tempo: style.defaultTempo,
       rhythmPattern: style.defaultRhythm,
       drumPattern: style.defaultDrums,
@@ -619,7 +631,7 @@
     SECTIONS,
     byId,
     profileFor,
-    defaultsForStyle,
+    CHORD_INSTRUMENT, defaultsForStyle,
     makePlaybackPattern,
     rhythmFor,
     drumsFor,

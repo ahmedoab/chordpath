@@ -886,6 +886,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .view-inner { max-width: 1100px; margin: 0 auto; padding: 1.4rem 1.1rem 3rem; }
 #view-section { overflow: hidden; }
 #view-section .app { height: 100%; }
+/* On a narrow window the Write screen scrolls, so nothing at its foot
+   (the play bar and its Sound… button) can be cut off. */
+@media (max-width: 1024px) {
+  #view-section { overflow-y: auto; }
+  #view-section .app { height: auto; min-height: 100%; }
+}
 
 button.primary {
   font: inherit; font-weight: 600; font-size: 0.85rem;

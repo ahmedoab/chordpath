@@ -144,8 +144,19 @@
           <label>Genre
             <select id="paletteStyle" aria-label="Genre of the song"></select>
           </label>
-          <label>Rhythm guitar
-            <select id="rhythmPattern" aria-label="What the rhythm guitar plays"></select>
+          <label>Chords played on
+            <select id="partInstrument" aria-label="The instrument that plays the chords">
+              <option value="guitar">Acoustic guitar</option>
+              <option value="piano">Piano</option>
+              <option value="epiano">Electric piano</option>
+              <option value="strings">Strings</option>
+              <option value="pad">Pad</option>
+              <option value="organ">Organ</option>
+              <option value="harp">Harp</option>
+            </select>
+          </label>
+          <label>Rhythm (how the chords are played)
+            <select id="rhythmPattern" aria-label="How the chords are played: strums and picking patterns"></select>
           </label>
           <label>Drums
             <select id="drumPattern" aria-label="What the drums play"></select>
@@ -157,7 +168,7 @@
             <select id="underPattern" aria-label="A second melody under the vocal"></select>
           </label>
         </div>
-        <p class="meta parts-note">Choosing a genre sets the parts and sounds to that genre's usual ones. Your chords stay as they are.</p>
+        <p class="meta parts-note">Choosing a genre sets the parts, the instrument and the sounds to that genre's usual ones. Your chords stay as they are.</p>
         <p id="sectionAdvice" class="section-advice"></p>
       </div>
 
@@ -259,7 +270,7 @@
       </label>
       <label class="ck" title="Play it over and over (L)"><input id="loop" type="checkbox" /> Loop</label>
       <label class="ck" title="A click on every beat, and a bar of clicks before it starts"><input id="metronome" type="checkbox" /> Click</label>
-      <button class="hbtn" popovertarget="popSound" type="button" id="btnSound" title="Instruments, tones and levels">Sound…</button>
+      <button class="hbtn" popovertarget="popSound" type="button" id="btnSound" title="The instrument, tones and levels">Sound…</button>
     </div>
   </footer>
 
@@ -303,9 +314,9 @@
     <h4>Chords</h4>
     <label>Instrument
       <select id="instrument">
+        <option value="guitar">Acoustic guitar</option>
         <option value="piano">Piano</option>
         <option value="epiano">Electric piano</option>
-        <option value="guitar">Guitar</option>
         <option value="strings">Strings</option>
         <option value="pad">Pad</option>
         <option value="organ">Organ</option>

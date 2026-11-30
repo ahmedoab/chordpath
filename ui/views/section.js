@@ -1213,6 +1213,7 @@
     const p = prefs();
     $('tempo').value = s.tempo; $('tempoVal').textContent = s.tempo;
     $('instrument').value = p.instrument;
+    $('partInstrument').value = p.instrument;
     $('textureTone').value = sec.textureTone;
     $('drumTone').value = sec.drumTone;
     $('melodyTone').value = sec.melodyTone;
@@ -1363,11 +1364,16 @@
       $('tempoVal').textContent = v;
       App().mutate(s => { s.tempo = v; }, { quiet: true });
     });
-    $('instrument').addEventListener('change', () => {
-      prefs().instrument = $('instrument').value;
+    // The chords' instrument can be chosen in two places, Sound… and the
+    // Parts list beside the rhythm; both show the same choice.
+    ['instrument', 'partInstrument'].forEach(id => $(id).addEventListener('change', () => {
+      prefs().instrument = $(id).value;
+      $('instrument').value = prefs().instrument;
+      $('partInstrument').value = prefs().instrument;
       App().savePrefs();
       Au().setInstrument(prefs().instrument);
-    });
+      renderTabPane();
+    }));
     ['textureTone', 'drumTone', 'melodyTone'].forEach(id => {
       $(id).addEventListener('change', () => {
         App().mutate(() => { section()[id] = $(id).value; }, { quiet: true });
@@ -1413,9 +1419,16 @@
           melodyTone: defs.melodyTone || sec.melodyTone,
         });
       });
+      // The genre's usual instrument plays the chords too.
+      if (defs.instrument) {
+        prefs().instrument = defs.instrument;
+        App().savePrefs();
+        Au().setInstrument(prefs().instrument);
+      }
       syncControls();
       renderAll();
-      if (defs.tempo) UI().toast(`${R().profileFor(genreId).name} usually sits around ${defs.tempo} BPM`);
+      const played = defs.instrument ? `, chords on ${$('instrument').selectedOptions[0].textContent.toLowerCase()}` : '';
+      if (defs.tempo) UI().toast(`${R().profileFor(genreId).name}: usually around ${defs.tempo} BPM${played}`);
     });
     $('sectionRole').addEventListener('change', () => {
       App().mutate(s => {
