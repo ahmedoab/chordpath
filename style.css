@@ -975,7 +975,11 @@ button.small { font-size: 0.72rem; padding: 0.2rem 0.5rem; }
 .start-key-info { margin-top: 0.7rem; padding: 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); max-width: 640px; }
 .start-key-info p { margin: 0 0 0.45rem; font-size: 0.86rem; }
 .start-chords { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.45rem; }
-.start-chord { display: inline-flex; flex-direction: column; align-items: center; min-width: 3rem; padding: 0.3rem 0.45rem; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); }
+.start-chord { display: inline-flex; flex-direction: column; align-items: center; min-width: 3rem; padding: 0.3rem 0.45rem; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); font: inherit; color: var(--ink); cursor: pointer; }
+.start-chord:hover { border-color: var(--accent); }
+.start-chord.playing { border-color: var(--accent); background: var(--accent-2); }
+.seg.small button { padding: 0.25rem 0.6rem; font-size: 0.74rem; }
+.start-key-run { margin-top: 0.2rem; }
 .start-chord .name { font-weight: 600; font-size: 0.88rem; }
 .start-chord .roman { font-family: var(--font-mono); font-size: 0.68rem; color: var(--accent); }
 .start-wait { margin-top: 0.6rem; }

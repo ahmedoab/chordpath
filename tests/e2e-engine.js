@@ -63,7 +63,9 @@ const { check, section, tempDataDir, launch, crashed, finish, cleanup } = requir
     section('Timing');
     const timing = await page.evaluate(async () => {
       const T = window.__t;
-      const at4 = tempo => T.project(tempo, [{ clips: [{ start: 4, length: 4, notes: [[0, 1, 60, 0.6]] }] }]);
+      // The organ starts at full strength at once, so its onset is the engine's timing alone
+      // (a recorded piano takes a few milliseconds to reach its attack).
+      const at4 = tempo => T.project(tempo, [{ instrument: 'organ', clips: [{ start: 4, length: 4, notes: [[0, 1, 60, 0.6]] }] }]);
       const fast = await T.render(at4(120));
       const slow = await T.render(at4(60));
       return {

@@ -27,7 +27,9 @@
   // the mode: the same note is D♭ major but C♯ minor.
   const state = {};
   function reset() {
-    Object.assign(state, { pc: null, scale: 'major', meter: '4/4', tempo: 100, title: '', feelingId: null, start: 'verse' });
+    const inst = global.App && global.App.prefs && global.App.prefs.instrument;
+    Object.assign(state, { pc: null, scale: 'major', meter: '4/4', tempo: 100, title: '', feelingId: null, start: 'verse',
+      sound: inst === 'guitar' ? 'guitar' : state.sound || 'piano' });
   }
   reset();
 
@@ -57,14 +59,21 @@
     const scaleName = (global.Scales.getScaleMeta(state.scale) || {}).name || state.scale;
     return `
       <div class="start-key-info">
-        <p><strong>${esc(glyph(chosenKey()))} ${esc(scaleName)}</strong> — the chords that live in it:</p>
-        <div class="start-chords">${chords.map(c => `
-          <span class="start-chord"><span class="name">${esc(c.shortName)}</span><span class="roman">${esc(c.roman || '')}</span></span>`).join('')}</div>
+        <p><strong>${esc(glyph(chosenKey()))} ${esc(scaleName)}</strong> — the chords that live in it (click one to hear it):</p>
+        <div class="start-chords">${chords.map((c, i) => `
+          <button type="button" class="start-chord" data-chord="${i}" title="Hear ${esc(c.shortName)}"><span class="name">${esc(c.shortName)}</span><span class="roman">${esc(c.roman || '')}</span></button>`).join('')}</div>
         <p class="meta">${open.length >= 4
           ? `Good on guitar: ${esc(open.join(', '))} need no barre.`
           : open.length ? `On guitar, ${esc(open.join(', '))} ${open.length === 1 ? 'is' : 'are'} open; the rest want a barre or a capo.`
           : 'On guitar this key is all barre chords; a capo can bring it to open shapes.'}</p>
-        <button type="button" class="ghost small" id="startHearKey">▶ Hear the key</button>
+        <div class="start-row">
+          <button type="button" class="ghost small" id="startHearKey" title="Its scale, then a few of its chords">▶ Hear the key</button>
+          <span class="seg small" id="startSound" role="group" aria-label="Hear it on">
+            <button type="button" data-sound="piano"${state.sound !== 'guitar' ? ' class="active"' : ''}>Piano</button>
+            <button type="button" data-sound="guitar"${state.sound === 'guitar' ? ' class="active"' : ''}>Guitar</button>
+          </span>
+        </div>
+        <p class="meta start-key-run">${esc(runWords())}</p>
       </div>`;
   }
 
@@ -166,6 +175,16 @@
     }));
     const hearKey = doc.getElementById('startHearKey');
     if (hearKey) hearKey.addEventListener('click', hearTheKey);
+    r.querySelectorAll('#startSound [data-sound]').forEach(b => b.addEventListener('click', () => {
+      state.sound = b.dataset.sound;
+      r.querySelectorAll('#startSound [data-sound]').forEach(x => x.classList.toggle('active', x === b));
+    }));
+    r.querySelectorAll('.start-chord[data-chord]').forEach(b => b.addEventListener('click', () => {
+      const ch = keyChords()[parseInt(b.dataset.chord, 10)];
+      if (!ch || !global.Audio) return;
+      global.Audio.setInstrument(state.sound);
+      global.Audio.previewChord(ch, 'smart', { style: state.sound === 'guitar' ? 'strum' : 'block' }).catch(() => {});
+    }));
     doc.getElementById('startHearTime').addEventListener('click', hearTheTime);
     doc.getElementById('wzCancel').addEventListener('click', () => { stop(); global.Nav.go('songs'); });
     doc.getElementById('wzCreate').addEventListener('click', create);
@@ -173,15 +192,52 @@
 
   function stop() { if (global.Audio) global.Audio.stop(); }
 
-  // I, IV, V and home again, in the key and time chosen.
-  function hearTheKey() {
+  // What makes each kind of key itself, as a few of its chords, by how far
+  // each chord's root is above the home note: major's I–IV–V–I, natural
+  // minor's falling ♭VI–♭VII, Dorian's bright IV, Mixolydian's ♭VII,
+  // Lydian's II, Phrygian's ♭II.
+  const KEY_RUNS = {
+    major: [[0, 5, 7, 0], 'home, then IV and V pulling back to it'],
+    natural_minor: [[0, 8, 10, 0], 'home, then ♭VI and ♭VII climbing back: the sound of natural minor'],
+    harmonic_minor: [[0, 5, 7, 0], 'home, iv, then the major V that pulls hard back to it'],
+    melodic_minor: [[0, 5, 7, 0], 'home, the major IV and V'],
+    dorian: [[0, 5, 10, 0], 'home, then the major IV that makes Dorian brighter than minor'],
+    mixolydian: [[0, 10, 5, 0], 'home, then ♭VII and IV: the rock and folk sound of Mixolydian'],
+    lydian: [[0, 2, 7, 0], 'home, then the major II that gives Lydian its lift'],
+    phrygian: [[0, 1, 10, 0], 'home, then the ♭II right above it that makes Phrygian dark'],
+    locrian: [[0, 1, 0], 'home, unsettled, and ♭II above it'],
+  };
+
+  function keyRun() {
     const chords = keyChords();
-    if (!chords.length || !global.Audio) return;
-    const pick = degree => chords.find(c => c.scaleDegree === degree) || chords[0];
-    const meter = M().parse(state.meter);
-    global.Audio.playProgression([pick(1), pick(4), pick(5), pick(1)], {
-      tempo: state.tempo, style: 'strum', voicing: 'smart', withBass: true,
-      meter, beatsPerChord: M().barQuarters(meter),
+    if (!chords.length) return { list: [], idx: [] };
+    const run = (KEY_RUNS[state.scale] || KEY_RUNS.major)[0];
+    const at = semi => chords.findIndex(c => ((c.rootPc - state.pc) % 12 + 12) % 12 === semi);
+    let idx = run.map(at);
+    if (idx.some(i => i < 0)) idx = [0, Math.min(3, chords.length - 1), Math.min(4, chords.length - 1), 0];
+    return { list: idx.map(i => chords[i]), idx };
+  }
+
+  function runWords() {
+    const run = keyRun();
+    const what = (KEY_RUNS[state.scale] || [null, 'its home chord and a few others'])[1];
+    return run.list.length ? `Plays the scale, then ${run.list.map(c => c.shortName).join(' – ')}: ${what}.` : '';
+  }
+
+  // The scale up an octave over the home chord, then the run above.
+  function hearTheKey() {
+    const run = keyRun();
+    if (!run.list.length || !global.Audio) return;
+    const chips = [...root().querySelectorAll('.start-chord[data-chord]')];
+    const light = i => chips.forEach((c, j) => c.classList.toggle('playing', j === i));
+    global.Audio.setInstrument(state.sound);
+    global.Audio.playKey({
+      tonicPc: state.pc,
+      scale: global.Scales.getIntervals(state.scale),
+      chords: run.list,
+      tempo: Math.min(120, Math.max(72, state.tempo)),
+      onChordStart: i => light(run.idx[i]),
+      onDone: () => light(-1),
     }).catch(() => UI().toast('Audio could not start'));
   }
 

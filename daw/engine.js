@@ -180,6 +180,39 @@
     },
   };
 
+  // Recorded voices (daw/samples.js): the nearest recording, played a little
+  // faster or slower to reach the pitch, held for the note's length and then
+  // let go. Until the recordings have loaded the synthesised voice plays.
+  function recorded(set, fallback, level, release) {
+    return function (m, strip, f, when, dur, vel) {
+      const S = global.Samples;
+      const midi = 69 + 12 * Math.log2(f / 440);
+      const pick = S && S.pick(set, Math.round(midi));
+      if (!pick) { fallback(m, strip, f, when, dur, vel); return; }
+      const src = m.ctx.createBufferSource();
+      src.buffer = pick.buffer;
+      src.playbackRate.value = pick.rate * Math.pow(2, (midi - Math.round(midi)) / 12);
+      const amp = m.ctx.createGain();
+      const peak = Math.pow(vel, 1.3) * level;
+      const off = when + Math.max(0.03, dur);
+      const natural = when + pick.buffer.duration / pick.rate;
+      amp.gain.setValueAtTime(0, when);
+      amp.gain.linearRampToValueAtTime(peak, when + 0.002);
+      amp.gain.setValueAtTime(peak, off);
+      amp.gain.setTargetAtTime(0, off, release / 4);
+      const end = Math.min(off + release, natural);
+      src.connect(amp);
+      amp.connect(strip.input);
+      src.start(when);
+      src.stop(end + 0.05);
+      strip.live.add({ amp, sources: [src], end: end + 0.05 });
+    };
+  }
+  const synthPiano = VOICES.piano, synthGuitar = VOICES.guitar, synthBass = VOICES.bass;
+  VOICES.piano = recorded('piano', synthPiano, 2.0, 0.9);
+  VOICES.guitar = recorded('guitar', synthGuitar, 1.3, 0.5);
+  VOICES.bass = recorded('bass', synthBass, 0.6, 0.15);
+
   // The drum kit: every piece is built from an oscillator or shared noise.
   function noiseHit(m, strip, when, vel, type, cutoff, decay, level) {
     const src = m.ctx.createBufferSource();
@@ -1408,6 +1441,8 @@
     // While the audio host is mixing, a mixdown goes through it too: same desk, same plugins.
     if (live && live.native && !options.builtIn) return renderThroughHost(project, audio, options, live.native);
     const sampleRate = options.sampleRate || 44100;
+    // The recorded instruments have to be in hand before a note is rendered.
+    if (global.Samples) { try { await global.Samples.load(); } catch (e) { /* the synthesised voices play instead */ } }
     const source = P().sanitize(JSON.parse(JSON.stringify(project)));
     if (options.onlyTrackId) {
       source.tracks = source.tracks.filter(t => t.id === options.onlyTrackId);
@@ -1462,6 +1497,7 @@
   async function renderThroughHost(project, audio, options, liveTap) {
     const N = global.NativeAudio;
     const rate = liveTap.rate;
+    if (global.Samples) { try { await global.Samples.load(); } catch (e) { /* synthesised voices instead */ } }
     const source = P().sanitize(JSON.parse(JSON.stringify(project)));
     if (options.onlyTrackId) {
       source.tracks = source.tracks.filter(t => t.id === options.onlyTrackId);

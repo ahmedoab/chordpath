@@ -9,8 +9,9 @@ guitar tabs for every part, free-plugin picks, mixing chains, and recording
 guides.
 
 **Self-contained.** ChordPath needs no accounts, no API keys and no
-services, and everything it does works offline. The audio library and fonts
-ship in `vendor/`, the page's security policy forbids contacting any other
+services, and everything it does works offline. The audio library, the
+recorded piano, guitar and bass (credited in `vendor/samples/README.md`) and
+the fonts ship in `vendor/`, the page's security policy forbids contacting any other
 host, and the desktop shell cancels every request the page makes for
 anything but the app's own files. The single exception is one you ask for:
 Muse can look a song up on Wikipedia, and that request is made by the shell,

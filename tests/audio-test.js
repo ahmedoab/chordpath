@@ -18,18 +18,25 @@ function check(label, cond) {
 // ── Tone stub ──────────────────────────────────────────────────────────────
 // Every sound asked for is written down: which kind of instrument, which
 // note, and when, so the tests can check what would have been heard.
+// Sounds are put on the audio clock ahead of time, so what is written down
+// is the time each was given (the stub's audio clock is performance.now()).
 const heard = [];
 let clockZero = Date.now();
+let perfZero = performance.now();
 class StubNode {
-  constructor() { this.volume = { value: 0 }; this.envelope = {}; }
+  constructor() { this.volume = { value: 0 }; this.envelope = {}; this.gain = { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} }; }
   connect() { return this; }
   toDestination() { return this; }
   disconnect() { return this; }
   dispose() {}
-  triggerAttackRelease(note) { heard.push({ kind: this.kind, note, at: Date.now() - clockZero }); }
+  releaseAll() {}
+  triggerAttackRelease(...args) {
+    const time = this.kind === 'NoiseSynth' ? args[1] : args[2];
+    heard.push({ kind: this.kind, note: args[0], at: time != null ? time * 1000 - perfZero : Date.now() - clockZero });
+  }
 }
 const kinds = {};
-globalThis.Tone = new Proxy({ start: async () => {} }, {
+globalThis.Tone = new Proxy({ start: async () => {}, immediate: () => performance.now() / 1000, now: () => performance.now() / 1000 }, {
   get(target, prop) {
     if (prop in target) return target[prop];
     // any constructor: Limiter, Reverb, PolySynth, ... each remembering what it is
@@ -48,6 +55,12 @@ globalThis.Tone = new Proxy({ start: async () => {} }, {
 ].forEach(f => require(path.join(ROOT, f)));
 
 const { Audio, Song, Feelings } = globalThis;
+
+// Times are measured from where the first sound falls: a moment (LEAD_MS) after Play.
+function mark() {
+  clockZero = Date.now() + (globalThis.Audio.LEAD_MS || 0);
+  perfZero = performance.now() + (globalThis.Audio.LEAD_MS || 0);
+}
 
 async function main() {
   check('playSong exported', typeof Audio.playSong === 'function');
@@ -110,7 +123,7 @@ async function main() {
   six.sections.push(sec);
   const sixItems = Song.buildPlayback(six);
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   let sixDone = 0;
   Audio.playSong(sixItems, { onDone: () => { sixDone = Date.now() - clockZero; } });
   await new Promise(r => setTimeout(r, 1900));
@@ -126,7 +139,7 @@ async function main() {
 
   // The plain chord player follows the time too.
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   let plainDone = 0;
   await Audio.playProgression(Song.chordsOf(six, sec), { tempo: 240, style: 'strum', meter: { num: 3, den: 4 }, onDone: () => { plainDone = Date.now() - clockZero; } });
   await new Promise(r => setTimeout(r, 1700));
@@ -146,7 +159,7 @@ async function main() {
   const half = Song.createSong({ key: 'C', tempo: 240 });
   half.sections.push(Song.createSection({ progSpecs: ['C:maj', 'G:maj'], rhythmPattern: 'pop_eights', drumPattern: 'pop_backbeat', beatsPerChord: 2 }));
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   const chordStarts = [];
   let halfDone = 0;
   Audio.playSong(Song.buildPlayback(half), {
@@ -162,7 +175,7 @@ async function main() {
 
   // ── The plain player keeps a strum inside a short chord ──
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   let shortDone = 0;
   await Audio.playProgression(Song.chordsOf(half, half.sections[0]), { tempo: 240, style: 'strum', beatsPerChord: 2, onDone: () => { shortDone = Date.now() - clockZero; } });
   await wait(1500);
@@ -172,7 +185,7 @@ async function main() {
 
   // ── The plain player keeps long chords long in another time ──
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   let longDone = 0;
   await Audio.playProgression(Song.chordsOf(six, sec).slice(0, 1), { tempo: 240, style: 'block', meter: { num: 3, den: 4 }, beatsPerChord: 6, onDone: () => { longDone = Date.now() - clockZero; } });
   await wait(1900);
@@ -180,7 +193,7 @@ async function main() {
 
   // ── Playing with the melody follows the time ──
   heard.length = 0;
-  clockZero = Date.now();
+  mark();
   const melodyBeats = [];
   let firstChord = -1;
   await Audio.playWithMelody(Song.chordsOf(six, sec), [], {
